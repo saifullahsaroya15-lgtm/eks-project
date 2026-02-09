@@ -1,0 +1,11 @@
+image:
+  repository: notification-service
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: "notification-service"
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 5

@@ -1,0 +1,14 @@
+image:
+  repository: payment-service
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: "payment-service"
+  # annotations:
+  #   eks.amazonaws.com/role-arn: "arn:aws:iam::<ACCOUNT_ID>:role/payment-service-role"
+  # Enable the above only if you actually create an IRSA role for this service.
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 5

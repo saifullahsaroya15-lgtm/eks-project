@@ -1,0 +1,22 @@
+image:
+  repository: auth-service
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: "auth-service"
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    kubernetes.io/ingress.class: nginx
+  hosts:
+    - host: auth.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 5

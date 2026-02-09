@@ -1,0 +1,86 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'services/**'
+      - 'k8s/**'
+      - '.github/workflows/**'
+
+env:
+  AWS_REGION: us-west-2
+  EKS_CLUSTER_NAME: eks-microservices-demo
+  ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    strategy:
+      matrix:
+        service: [auth-service, product-service, payment-service, order-service, notification-service]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Only run if the specific service directory changed
+      - name: Check for changes
+        uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            src:
+              - 'services/${{ matrix.service }}/**'
+              - 'k8s/helm/values/${{ matrix.service }}.yaml'
+
+      - name: Configure AWS credentials
+        if: steps.changes.outputs.src == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }} # OIDC Role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        if: steps.changes.outputs.src == 'true'
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Docker Image
+        if: steps.changes.outputs.src == 'true'
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd services/${{ matrix.service }}
+          docker build -t $ECR_REGISTRY/${{ matrix.service }}:$IMAGE_TAG .
+          docker push $ECR_REGISTRY/${{ matrix.service }}:$IMAGE_TAG
+          # Also push latest for convenience
+          docker tag $ECR_REGISTRY/${{ matrix.service }}:$IMAGE_TAG $ECR_REGISTRY/${{ matrix.service }}:latest
+          docker push $ECR_REGISTRY/${{ matrix.service }}:latest
+
+      - name: Update Kubeconfig
+        if: steps.changes.outputs.src == 'true'
+        run: |
+          aws eks update-kubeconfig --name ${{ env.EKS_CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+
+      - name: Deploy to EKS
+        if: steps.changes.outputs.src == 'true'
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          # Install Helm (if not present in runner, though usually it is)
+          curl https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3 | bash
+
+          # Deploy using Helm
+          cd k8s/helm
+          helm upgrade --install ${{ matrix.service }} ./microservice \
+            -f values/${{ matrix.service }}.yaml \
+            --set image.repository=$ECR_REGISTRY/${{ matrix.service }} \
+            --set image.tag=$IMAGE_TAG

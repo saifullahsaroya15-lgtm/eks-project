@@ -1,0 +1,11 @@
+image:
+  repository: product-service
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: "product-service"
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 10

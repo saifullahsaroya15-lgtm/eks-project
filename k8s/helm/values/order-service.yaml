@@ -1,0 +1,11 @@
+image:
+  repository: order-service
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: "order-service"
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 10
